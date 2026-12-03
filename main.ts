@@ -152,8 +152,11 @@ function retrieve(input: { events: Event[]; request: { query?: string; user: str
   const elig = input.events.filter((e) => eligible(e, req.user, queryScope));
   if (elig.length === 0) return [];
 
-  // Weighted token counts per eligible event.
+  // Weighted token counts per eligible event, plus each event's content
+  // as one normalized string for the exact-phrase bonus below (computed
+  // once here so the scoring loop does not re-tokenize every event).
   const docs: Map<string, number>[] = [];
+  const enorms: string[] = [];
   for (const e of elig) {
     const a = (e.attributes ?? {}) as Attrs;
     const c = new Map<string, number>();
@@ -164,6 +167,7 @@ function retrieve(input: { events: Event[]; request: { query?: string; user: str
       for (const t of toks(al)) add(t, 4);
     }
     docs.push(c);
+    enorms.push(toks(e.content ?? "").join(" "));
   }
   const vocab = new Set<string>();
   for (const c of docs) for (const t of c.keys()) vocab.add(t);
@@ -208,7 +212,7 @@ function retrieve(input: { events: Event[]; request: { query?: string; user: str
       const idf = Math.log(1 + (n - d + 0.5) / (d + 0.5));
       s += qw * idf * ((tf * (k1 + 1)) / (tf + k1 * (1 - b + (b * dl) / avgdl)));
     }
-    const enorm = toks(elig[i].content ?? "").join(" ");
+    const enorm = enorms[i];
     if (qnorm && enorm.includes(qnorm)) s += 2.0;
     const ai = (elig[i].attributes ?? {}) as Attrs;
     const aliasToks = new Set<string>();
